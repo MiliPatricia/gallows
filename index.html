@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Виселица с друзьями</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Base styling & smooth dark background */
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top center, #1e293b 0%, #0f172a 55%, #020617 100%);
+      color: #f8fafc;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Glassmorphic card surface */
+    .glass-card {
+      background: rgba(30, 41, 59, 0.65);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.55);
+    }
+
+    /* SVG Hangman stroke animation */
+    .hangman-part {
+      stroke-dasharray: 220;
+      stroke-dashoffset: 220;
+      opacity: 0;
+      transition: stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+    .hangman-part.visible {
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+
+    /* Letter tile pop animation */
+    @keyframes tilePop {
+      0% { transform: scale(0.75); opacity: 0.4; }
+      60% { transform: scale(1.12); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-tile-pop {
+      animation: tilePop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* Shake animation on wrong guess */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-6px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(4px); }
+    }
+    .animate-shake {
+      animation: shake 0.36s ease-in-out;
+    }
+
+    /* Screen fade-in */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.28s ease-out forwards;
+    }
+
+    /* Responsive Russian keyboard keys */
+    .kb-row {
+      display: flex;
+      justify-content: center;
+      gap: 4px;
+      width: 100%;
+    }
+    @media (min-width: 480px) {
+      .kb-row {
+        gap: 6px;
+      }
+    }
+    .kb-key {
+      flex: 1 1 0;
+      max-width: 44px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.9rem;
+      border-radius: 10px;
+      user-select: none;
+      transition: transform 0.1s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
+    }
+    @media (min-width: 480px) {
+      .kb-key {
+        height: 48px;
+        font-size: 1rem;
+        border-radius: 12px;
+      }
+    }
+    .kb-key:active:not(:disabled) {
+      transform: scale(0.92);
+    }
+
+    /* Toast notification */
+    #toast {
+      transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-between p-3 sm:p-5 selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Top Navigation Header -->
+  <header class="w-full max-w-2xl flex items-center justify-between mb-4">
+    <button
+      id="btn-home-logo"
+      onclick="showScreen('menu')"
+      class="flex items-center gap-2.5 group focus:outline-none"
+      title="На главную"
+    >
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 group-hover:scale-105 transition-transform">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 20h16M7 20V5a1 1 0 011-1h8v3m0 0a2.5 2.5 0 110 5 2.5 2.5 0 010-5z" />
+        </svg>
+      </div>
+      <div class="text-left">
+        <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight">Виселица</h1>
+        <p class="text-[11px] text-slate-400 font-medium -mt-0.5">с друзьями</p>
+      </div>
+    </button>
+
+    <button
+      id="btn-back-menu"
+      onclick="showScreen('menu')"
+      class="hidden px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 text-xs sm:text-sm font-semibold text-slate-200 transition-colors flex items-center gap-1.5"
+    >
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+      </svg>
+      В меню
+    </button>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="w-full max-w-2xl flex-1 flex flex-col justify-center">
+
+    <!-- ==================== SCREEN 1: MAIN MENU ==================== -->
+    <section id="screen-menu" class="animate-fade-in space-y-5">
+      <div class="glass-card rounded-3xl p-6 sm:p-8 text-center">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs font-semibold mb-4">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          Без регистрации и серверов
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight mb-2">
+          Угадай слово или загадай другу
+        </h2>
+        <p class="text-sm sm:text-base text-slate-400 max-w-md mx-auto">
+          Играйте вдвоём на одном телефоне, отправляйте зашифрованные ссылки в мессенджер или тренируйтесь на случайных словах.
+        </p>
+
+        <div class="grid grid-cols-1 gap-3 mt-7">
+          <!-- Mode 1: Online via Link -->
+          <button
+            onclick="openCreateScreen('link')"
+            class="group w-full p-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-left flex items-center gap-4 shadow-lg shadow-emerald-900/30 transition-all active:scale-[0.99]"
+          >
+            <div class="w-12 h-12 rounded-xl bg-white/15 flex items-center justify-center shrink-0 text-2xl">
+              🔗
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="font-bold text-white text-base sm:text-lg">По ссылке другу</div>
+              <div class="text-xs sm:text-sm text-emerald-100/85">Загадай слово и отправь ссылку в Telegram / WhatsApp</div>
+            </div>
+            <svg class="w-5 h-5 text-white/70 group-hover:translate-x-1 transition-transform shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+
+          <!-- Mode 2: Pass & Play -->
+          <button
+            onclick="openCreateScreen('local')"
+            class="group w-full p-4 rounded-2xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/70 text-left flex items-center gap-4 transition-all active:scale-[0.99]"
+          >
+            <div class="w-12 h-12 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center shrink-0 text-2xl">
+              📱
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="font-bold text-white text-base sm:text-lg">На одном устройстве</div>
+              <div class="text-xs sm:text-sm text-slate-400">Загадай слово с подсказкой и передай телефон другу</div>
+            </div>
+            <svg class="w-5 h-5 text-slate-500 group-hover:text-slate-300 group-hover:translate-x-1 transition-transform shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+
+          <!-- Mode 3: Random Word -->
+          <button
+            onclick="startRandomGame()"
+            class="group w-full p-4 rounded-2xl bg-slate-800/50 hover:bg-slate-700/70 border border-slate-700/50 text-left flex items-center gap-4 transition-all active:scale-[0.99]"
+          >
+            <div class="w-12 h-12 rounded-xl bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center shrink-0 text-2xl">
+              🎲
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="font-bold text-white text-base sm:text-lg">Случайное слово</div>
+              <div class="text-xs sm:text-sm text-slate-400">Быстрая игра со встроенным словарём</div>
+            </div>
+            <svg class="w-5 h-5 text-slate-500 group-hover:text-slate-300 group-hover:translate-x-1 transition-transform shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 2: CREATE WORD (LOCAL / LINK) ==================== -->
+    <section id="screen-create" class="hidden animate-fade-in">
+      <div class="glass-card rounded-3xl p-5 sm:p-7">
+        <div class="flex items-center gap-3 mb-5">
+          <div id="create-icon" class="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center text-xl">
+            🔗
+          </div>
+          <div>
+            <h2 id="create-title" class="text-xl font-extrabold text-white">Загадать слово другу</h2>
+            <p id="create-subtitle" class="text-xs sm:text-sm text-slate-400">Слово будет зашифровано в ссылке</p>
+          </div>
+        </div>
+
+        <form id="create-form" class="space-y-4" onsubmit="handleCreateSubmit(event)">
+          <!-- Author Name (Only for Link Mode) -->
+          <div id="field-author" class="space-y-1.5">
+            <label for="input-author" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Ваше имя <span class="text-slate-500 font-normal normal-case">(необязательно)</span>
+            </label>
+            <input
+              id="input-author"
+              type="text"
+              maxlength="24"
+              placeholder="Например, Алекс"
+              autocomplete="off"
+              class="w-full px-4 py-3 rounded-xl bg-slate-900/80 border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
+            />
+          </div>
+
+          <!-- Secret Word -->
+          <div class="space-y-1.5">
+            <label for="input-word" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Загаданное слово <span class="text-rose-400">*</span>
+            </label>
+            <div class="relative">
+              <input
+                id="input-word"
+                type="password"
+                maxlength="32"
+                placeholder="Только русские буквы"
+                autocomplete="off"
+                spellcheck="false"
+                class="w-full pl-4 pr-12 py-3 rounded-xl bg-slate-900/80 border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
+              />
+              <button
+                type="button"
+                id="btn-toggle-word"
+                onclick="toggleWordVisibility()"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+                title="Показать / скрыть слово"
+              >
+                <svg id="eye-icon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500">Разрешены русские буквы (А–Я, Ё), пробелы и дефис.</p>
+          </div>
+
+          <!-- Hint -->
+          <div class="space-y-1.5">
+            <label for="input-hint" class="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Подсказка <span class="text-slate-500 font-normal normal-case">(необязательно)</span>
+            </label>
+            <input
+              id="input-hint"
+              type="text"
+              maxlength="80"
+              placeholder="Например: Фрукт, который растёт на пальме"
+              autocomplete="off"
+              class="w-full px-4 py-3 rounded-xl bg-slate-900/80 border border-slate-700/80 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
+            />
+          </div>
+
+          <!-- Inline Validation Error -->
+          <div id="create-error" class="hidden p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs sm:text-sm font-medium"></div>
+
+          <!-- Submit Button -->
+          <button
+            type="submit"
+            id="btn-create-submit"
+            class="w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-base shadow-lg shadow-emerald-900/30 transition-all active:scale-[0.98]"
+          >
+            Создать ссылку
+          </button>
+        </form>
+
+        <!-- Generated Link Box (Shown after creating link) -->
+        <div id="generated-link-box" class="hidden mt-5 pt-5 border-t border-slate-700/60 space-y-3 animate-fade-in">
+          <div class="flex items-center gap-2 text-emerald-400 text-sm font-bold">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+            Ссылка готова! Отправь её другу:
+          </div>
+
+          <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-700/70 break-all text-xs text-slate-300 font-mono select-all" id="generated-url-text"></div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onclick="copyGeneratedLink()"
+              class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              Скопировать ссылку
+            </button>
+            <button
+              type="button"
+              onclick="openGeneratedChallenge()"
+              class="w-full py-3 px-4 rounded-xl bg-slate-700/80 hover:bg-slate-600/80 text-slate-100 font-semibold text-sm flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+            >
+              ▶ Проверить самому
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 3: GAMEPLAY ==================== -->
+    <section id="screen-play" class="hidden animate-fade-in space-y-4">
+      <!-- Top Status Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div id="game-author-badge" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-semibold">
+          <span>✉️</span>
+          <span id="game-author-text">От друга</span>
+        </div>
+
+        <div class="ml-auto flex items-center gap-2 px-3 py-1 rounded-full bg-slate-800/80 border border-slate-700/70 text-xs sm:text-sm font-bold">
+          <span class="text-slate-400">Ошибки:</span>
+          <span id="mistakes-counter" class="text-emerald-400">0 / 6</span>
+        </div>
+      </div>
+
+      <!-- Main Game Board Card -->
+      <div id="game-board-card" class="glass-card rounded-3xl p-4 sm:p-6 flex flex-col items-center gap-5">
+        <!-- SVG Hangman -->
+        <div class="w-40 h-40 sm:w-44 sm:h-44 flex items-center justify-center">
+          <svg viewBox="0 0 200 200" class="w-full h-full overflow-visible">
+            <!-- Gallows (Pre-drawn) -->
+            <g stroke="#475569" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none">
+              <line x1="25" y1="185" x2="115" y2="185" />
+              <line x1="55" y1="185" x2="55" y2="20" />
+              <line x1="55" y1="20" x2="135" y2="20" />
+              <line x1="55" y1="50" x2="85" y2="20" />
+              <line x1="135" y1="20" x2="135" y2="42" stroke="#94a3b8" stroke-width="4" />
+            </g>
+
+            <!-- Hangman Figure Parts (6 Mistakes) -->
+            <g stroke="#f8fafc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+              <!-- 1. Head -->
+              <circle id="hm-part-1" class="hangman-part" cx="135" cy="62" r="20" />
+              <!-- 2. Body -->
+              <line id="hm-part-2" class="hangman-part" x1="135" y1="82" x2="135" y2="134" />
+              <!-- 3. Left Arm -->
+              <line id="hm-part-3" class="hangman-part" x1="135" y1="94" x2="108" y2="118" />
+              <!-- 4. Right Arm -->
+              <line id="hm-part-4" class="hangman-part" x1="135" y1="94" x2="162" y2="118" />
+              <!-- 5. Left Leg -->
+              <line id="hm-part-5" class="hangman-part" x1="135" y1="134" x2="112" y2="168" />
+              <!-- 6. Right Leg -->
+              <line id="hm-part-6" class="hangman-part" x1="135" y1="134" x2="158" y2="168" />
+            </g>
+
+            <!-- X-Eyes on Loss -->
+            <g id="hm-dead-face" class="opacity-0 transition-opacity duration-300" stroke="#fb7185" stroke-width="2.5" stroke-linecap="round" fill="none">
+              <line x1="125" y1="56" x2="131" y2="62" />
+              <line x1="131" y1="56" x2="125" y2="62" />
+              <line x1="139" y1="56" x2="145" y2="62" />
+              <line x1="145" y1="56" x2="139" y2="62" />
+              <path d="M 127 72 Q 135 66 143 72" />
+            </g>
+          </svg>
+        </div>
+
+        <!-- Word Display -->
+        <div id="word-container" class="w-full flex flex-wrap justify-center gap-x-5 gap-y-2.5 px-1">
+          <!-- Letter tiles injected by JS -->
+        </div>
+
+        <!-- Hint Box -->
+        <div id="hint-wrapper" class="hidden w-full max-w-md text-center">
+          <button
+            id="btn-show-hint"
+            type="button"
+            onclick="revealHint()"
+            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs sm:text-sm font-semibold transition-colors"
+          >
+            <span>💡</span> Показать подсказку
+          </button>
+          <div
+            id="hint-text-box"
+            class="hidden px-4 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-amber-200 text-xs sm:text-sm font-medium"
+          >
+            <span class="font-bold text-amber-400">Подсказка:</span>
+            <span id="hint-text-content"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- End-of-Game Banner (Hidden while playing) -->
+      <div id="end-game-card" class="hidden glass-card rounded-3xl p-5 sm:p-6 text-center space-y-4 animate-fade-in">
+        <div id="end-game-emoji" class="text-4xl">🎉</div>
+        <div>
+          <h3 id="end-game-title" class="text-2xl font-extrabold text-white">Победа!</h3>
+          <p id="end-game-desc" class="text-sm text-slate-300 mt-1"></p>
+        </div>
+
+        <!-- Emoji History Strip -->
+        <div id="end-game-strip" class="text-base tracking-widest bg-slate-900/60 py-2 px-3 rounded-xl inline-block max-w-full overflow-x-auto"></div>
+
+        <!-- End-of-Game Action Buttons -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+          <button
+            type="button"
+            onclick="shareResult()"
+            class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+          >
+            📋 Поделиться результатом
+          </button>
+          <button
+            type="button"
+            onclick="openCreateScreen('link')"
+            class="w-full py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+          >
+            🔗 Загадать слово в ответ
+          </button>
+          <button
+            type="button"
+            onclick="startRandomGame()"
+            class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-sm transition-colors"
+          >
+            🎲 Случайное слово
+          </button>
+          <button
+            type="button"
+            onclick="showScreen('menu')"
+            class="w-full py-2.5 px-4 rounded-xl bg-slate-800/60 hover:bg-slate-700/70 border border-slate-700/60 text-slate-300 font-semibold text-sm transition-colors"
+          >
+            🏠 В главное меню
+          </button>
+        </div>
+      </div>
+
+      <!-- On-Screen Russian Keyboard -->
+      <div id="keyboard-container" class="w-full space-y-1.5 sm:space-y-2 pt-1">
+        <!-- Keyboard rows injected by JS -->
+      </div>
+    </section>
+  </main>
+
+  <!-- Subtle Footer -->
+  <footer class="w-full max-w-2xl text-center mt-5 pb-1 text-[11px] text-slate-500">
+    Виселица с друзьями · Работает прямо в браузере
+  </footer>
+
+  <!-- Toast Notification -->
+  <div
+    id="toast"
+    class="fixed bottom-5 left-1/2 -translate-x-1/2 translate-y-4 opacity-0 pointer-events-none z-50 px-4 py-2.5 rounded-2xl bg-slate-900/95 border border-emerald-500/40 text-emerald-200 text-xs sm:text-sm font-semibold shadow-2xl flex items-center gap-2 whitespace-nowrap"
+  >
+    <span id="toast-text">Скопировано!</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTS & BUILT-IN DICTIONARY
+    // =========================================================================
+    const MAX_MISTAKES = 6;
+    const OBFUSCATION_KEY = 'ViselitsaFriendsGH2026!';
+
+    // Russian ЙЦУКЕН keyboard layout (12 + 12 + 9 = 33 letters)
+    const KEYBOARD_ROWS = [
+      ['Й', 'Ц', 'У', 'К', 'Е', 'Н', 'Г', 'Ш', 'Щ', 'З', 'Х', 'Ъ'],
+      ['Ф', 'Ы', 'В', 'А', 'П', 'Р', 'О', 'Л', 'Д', 'Ж', 'Э', 'Ё'],
+      ['Я', 'Ч', 'С', 'М', 'И', 'Т', 'Ь', 'Б', 'Ю'],
+    ];
+
+    const RUSSIAN_LETTER_REGEX = /^[А-ЯЁ]$/;
+    const VALID_WORD_REGEX = /^[А-ЯЁ\s-]+$/;
+
+    // Built-in dictionary of 40 interesting Russian words with hints
+    const DICTIONARY = [
+      { w: 'КОСМОНАВТ', h: 'Покоритель звёздного пространства' },
+      { w: 'АПЕЛЬСИН', h: 'Оранжевый цитрусовый фрукт' },
+      { w: 'БИБЛИОТЕКА', h: 'Тихое место, где живут тысячи книг' },
+      { w: 'ПИНГВИН', h: 'Птица во фраке, которая отлично плавает' },
+      { w: 'ШОКОЛАД', h: 'Сладость из какао-бобов' },
+      { w: 'ГИТАРА', h: 'Струнный музыкальный инструмент' },
+      { w: 'ВУЛКАН', h: 'Огненная гора с лавой' },
+      { w: 'КОМПАС', h: 'Прибор, который всегда указывает на север' },
+      { w: 'РАДУГА', h: 'Разноцветная дуга в небе после дождя' },
+      { w: 'ТЕЛЕСКОП', h: 'Прибор для наблюдения за далёкими планетами' },
+      { w: 'АКВАЛАНГ', h: 'Снаряжение для дыхания под водой' },
+      { w: 'МАЯК', h: 'Башня на берегу, указывающая путь кораблям' },
+      { w: 'ХАМЕЛЕОН', h: 'Ящерица, умеющая менять цвет' },
+      { w: 'ПАРАШЮТ', h: 'Купол для безопасного прыжка с высоты' },
+      { w: 'КРОССВОРД', h: 'Головоломка из пересекающихся слов' },
+      { w: 'СНЕЖИНКА', h: 'Зимний кристаллик с уникальным узором' },
+      { w: 'АРХЕОЛОГ', h: 'Учёный, который ищет древности в земле' },
+      { w: 'ВЕРТОЛЁТ', h: 'Летательный аппарат с винтом сверху' },
+      { w: 'ПОДСОЛНУХ', h: 'Жёлтый цветок, который тянется к солнцу' },
+      { w: 'ЛАБИРИНТ', h: 'Запутанная сеть коридоров и тупиков' },
+      { w: 'ФОНТАН', h: 'Сооружение, бьющее струями воды вверх' },
+      { w: 'ДИНОЗАВР', h: 'Древний ящер, живший миллионы лет назад' },
+      { w: 'САМОВАР', h: 'Традиционный прибор для чаепития' },
+      { w: 'ЭСКАЛАТОР', h: 'Движущаяся лестница в метро или торговом центре' },
+      { w: 'БАБОЧКА', h: 'Насекомое с яркими крыльями' },
+      { w: 'КОКТЕЙЛЬ', h: 'Напиток из нескольких смешанных ингредиентов' },
+      { w: 'МОЗАИКА', h: 'Картина, собранная из маленьких кусочков' },
+      { w: 'КАПЮШОН', h: 'Часть куртки или худи для защиты головы' },
+      { w: 'ЗЕМЛЯНИКА', h: 'Ароматная лесная красная ягода' },
+      { w: 'ГЕОГРАФИЯ', h: 'Наука о Земле, странах и океанах' },
+      { w: 'АТТРАКЦИОН', h: 'Развлечение в парке, например, американские горки' },
+      { w: 'КЕНГУРУ', h: 'Австралийское животное с сумкой' },
+      { w: 'ПИРАМИДА', h: 'Древнее монументальное сооружение в Египте' },
+      { w: 'АККОРДЕОН', h: 'Клавишный инструмент с мехами' },
+      { w: 'СВЕТОФОР', h: 'Регулировщик движения с тремя цветами' },
+      { w: 'МЕТЕОРИТ', h: 'Космический камень, упавший на Землю' },
+      { w: 'БУТЕРБРОД', h: 'Ломтик хлеба с сыром, колбасой или маслом' },
+      { w: 'КАЛЕЙДОСКОП', h: 'Трубка с зеркалами, создающая цветные узоры' },
+      { w: 'КОЛИБРИ', h: 'Самая маленькая птица в мире' },
+      { w: 'ПРОГРАММИСТ', h: 'Специалист, который пишет код' },
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    let currentScreen = 'menu';
+    let createMode = 'link'; // 'link' | 'local'
+    let lastGeneratedPayload = null;
+
+    let gameState = {
+      word: '',
+      hint: '',
+      author: '',
+      guessedLetters: new Set(),
+      guessHistory: [], // array of booleans (true = correct, false = wrong)
+      mistakes: 0,
+      status: 'idle', // 'playing' | 'won' | 'lost'
+      hintRevealed: false,
+    };
+
+    // =========================================================================
+    // 3. UTF-8 SAFE ENCODING / DECODING FOR URL HASH
+    // =========================================================================
+    /**
+     * XOR-obfuscates a Uint8Array using a repeating key.
+     */
+    function xorBytes(bytes, keyStr) {
+      const keyBytes = new TextEncoder().encode(keyStr);
+      const out = new Uint8Array(bytes.length);
+      for (let i = 0; i < bytes.length; i++) {
+        out[i] = bytes[i] ^ keyBytes[i % keyBytes.length];
+      }
+      return out;
+    }
+
+    /**
+     * Encodes challenge payload { w, h, a } into a URL-safe Base64 string.
+     */
+    function encodePayload(payload) {
+      const json = JSON.stringify(payload);
+      const utf8Bytes = new TextEncoder().encode(json);
+      const obfuscated = xorBytes(utf8Bytes, OBFUSCATION_KEY);
+
+      let binary = '';
+      for (let i = 0; i < obfuscated.length; i++) {
+        binary += String.fromCharCode(obfuscated[i]);
+      }
+
+      return btoa(binary)
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
+    }
+
+    /**
+     * Decodes a URL-safe Base64 string back into { w, h, a }.
+     */
+    function decodePayload(encoded) {
+      let base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+      while (base64.length % 4 !== 0) {
+        base64 += '=';
+      }
+
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+
+      const unmasked = xorBytes(bytes, OBFUSCATION_KEY);
+      const json = new TextDecoder().decode(unmasked);
+      const data = JSON.parse(json);
+
+      if (!data || typeof data.w !== 'string' || !data.w.trim()) {
+        throw new Error('Invalid payload');
+      }
+
+      return {
+        w: data.w.trim().toUpperCase(),
+        h: typeof data.h === 'string' ? data.h.trim() : '',
+        a: typeof data.a === 'string' ? data.a.trim() : '',
+      };
+    }
+
+    // =========================================================================
+    // 4. NAVIGATION & UI HELPERS
+    // =========================================================================
+    function showScreen(screenName) {
+      currentScreen = screenName;
+      ['menu', 'create', 'play'].forEach((name) => {
+        const el = document.getElementById(`screen-${name}`);
+        if (name === screenName) {
+          el.classList.remove('hidden');
+        } else {
+          el.classList.add('hidden');
+        }
+      });
+
+      const backBtn = document.getElementById('btn-back-menu');
+      if (screenName === 'menu') {
+        backBtn.classList.add('hidden');
+        // Clear hash if returning to menu so refreshing doesn't re-open old challenge
+        if (window.location.hash.startsWith('#play=')) {
+          try {
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+          } catch (e) {
+            window.location.hash = '';
+          }
+        }
+      } else {
+        backBtn.classList.remove('hidden');
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      const toastText = document.getElementById('toast-text');
+      toastText.textContent = message;
+
+      toast.classList.remove('opacity-0', 'translate-y-4');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-4');
+      }, 2400);
+    }
+
+    /**
+     * Copies text to clipboard using execCommand fallback (works in iframes and GitHub Pages).
+     */
+    function copyToClipboard(text, successMsg) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      textarea.setSelectionRange(0, 99999);
+
+      let copied = false;
+      try {
+        copied = document.execCommand('copy');
+      } catch (err) {
+        copied = false;
+      }
+      document.body.removeChild(textarea);
+
+      if (copied) {
+        showToast(successMsg || 'Скопировано!');
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text)
+          .then(() => showToast(successMsg || 'Скопировано!'))
+          .catch(() => showToast('Не удалось скопировать'));
+      } else {
+        showToast('Скопируйте текст вручную');
+      }
+    }
+
+    // =========================================================================
+    // 5. CREATE SCREEN (LOCAL & LINK MODES)
+    // =========================================================================
+    function openCreateScreen(mode) {
+      createMode = mode;
+      lastGeneratedPayload = null;
+
+      // Reset form
+      document.getElementById('create-form').reset();
+      document.getElementById('input-word').type = 'password';
+      document.getElementById('create-error').classList.add('hidden');
+      document.getElementById('generated-link-box').classList.add('hidden');
+
+      const fieldAuthor = document.getElementById('field-author');
+      const titleEl = document.getElementById('create-title');
+      const subtitleEl = document.getElementById('create-subtitle');
+      const iconEl = document.getElementById('create-icon');
+      const submitBtn = document.getElementById('btn-create-submit');
+
+      if (mode === 'link') {
+        fieldAuthor.classList.remove('hidden');
+        iconEl.textContent = '🔗';
+        titleEl.textContent = 'Загадать слово другу';
+        subtitleEl.textContent = 'Слово зашифруется в ссылку — можно отправить в чат';
+        submitBtn.textContent = 'Создать ссылку';
+      } else {
+        fieldAuthor.classList.add('hidden');
+        iconEl.textContent = '📱';
+        titleEl.textContent = 'На одном устройстве';
+        subtitleEl.textContent = 'Введите слово, скройте его и передайте телефон другу';
+        submitBtn.textContent = 'Начать игру';
+      }
+
+      showScreen('create');
+      setTimeout(() => document.getElementById('input-word').focus(), 100);
+    }
+
+    function toggleWordVisibility() {
+      const input = document.getElementById('input-word');
+      input.type = input.type === 'password' ? 'text' : 'password';
+    }
+
+    function showCreateError(msg) {
+      const errEl = document.getElementById('create-error');
+      errEl.textContent = msg;
+      errEl.classList.remove('hidden');
+    }
+
+    function handleCreateSubmit(event) {
+      event.preventDefault();
+      const errEl = document.getElementById('create-error');
+      errEl.classList.add('hidden');
+
+      const rawWord = document.getElementById('input-word').value.trim().replace(/\s+/g, ' ').toUpperCase();
+      const rawHint = document.getElementById('input-hint').value.trim();
+      const rawAuthor = document.getElementById('input-author').value.trim();
+
+      // Validate word
+      const lettersOnly = rawWord.replace(/[\s-]/g, '');
+      if (lettersOnly.length < 2) {
+        showCreateError('Введите слово минимум из 2 русских букв.');
+        return;
+      }
+      if (!VALID_WORD_REGEX.test(rawWord)) {
+        showCreateError('Используйте только русские буквы (А–Я, Ё), пробелы и дефис.');
+        return;
+      }
+
+      const payload = { w: rawWord, h: rawHint, a: createMode === 'link' ? rawAuthor : '' };
+
+      if (createMode === 'local') {
+        startGame(payload);
+      } else {
+        try {
+          const encoded = encodePayload(payload);
+          const baseUrl = window.location.href.split('#')[0];
+          const fullUrl = `${baseUrl}#play=${encoded}`;
+
+          lastGeneratedPayload = payload;
+          document.getElementById('generated-url-text').textContent = fullUrl;
+          document.getElementById('generated-link-box').classList.remove('hidden');
+          showToast('Ссылка создана!');
+        } catch (err) {
+          showCreateError('Ошибка при создании ссылки. Попробуйте другое слово.');
+        }
+      }
+    }
+
+    function copyGeneratedLink() {
+      const urlText = document.getElementById('generated-url-text').textContent;
+      if (urlText) {
+        copyToClipboard(urlText, 'Ссылка скопирована! Отправь её другу');
+      }
+    }
+
+    function openGeneratedChallenge() {
+      if (lastGeneratedPayload) {
+        startGame(lastGeneratedPayload);
+      }
+    }
+
+    // =========================================================================
+    // 6. GAMEPLAY LOGIC
+    // =========================================================================
+    function startRandomGame() {
+      const item = DICTIONARY[Math.floor(Math.random() * DICTIONARY.length)];
+      startGame({ w: item.w, h: item.h, a: '' });
+    }
+
+    function startGame(payload) {
+      gameState = {
+        word: payload.w.toUpperCase(),
+        hint: payload.h || '',
+        author: payload.a || '',
+        guessedLetters: new Set(),
+        guessHistory: [],
+        mistakes: 0,
+        status: 'playing',
+        hintRevealed: false,
+      };
+
+      // Author badge
+      const authorBadge = document.getElementById('game-author-badge');
+      const authorText = document.getElementById('game-author-text');
+      if (gameState.author) {
+        authorText.textContent = `Загадал(а): ${gameState.author}`;
+        authorBadge.classList.remove('hidden');
+      } else {
+        authorBadge.classList.add('hidden');
+      }
+
+      // Hint UI
+      const hintWrapper = document.getElementById('hint-wrapper');
+      const btnShowHint = document.getElementById('btn-show-hint');
+      const hintTextBox = document.getElementById('hint-text-box');
+      const hintTextContent = document.getElementById('hint-text-content');
+
+      if (gameState.hint) {
+        hintWrapper.classList.remove('hidden');
+        btnShowHint.classList.remove('hidden');
+        hintTextBox.classList.add('hidden');
+        hintTextContent.textContent = gameState.hint;
+      } else {
+        hintWrapper.classList.add('hidden');
+      }
+
+      // Hide end-game card & show keyboard
+      document.getElementById('end-game-card').classList.add('hidden');
+      document.getElementById('keyboard-container').classList.remove('hidden');
+
+      renderHangman();
+      renderWord();
+      renderKeyboard();
+      updateMistakesCounter();
+
+      showScreen('play');
+    }
+
+    function revealHint() {
+      gameState.hintRevealed = true;
+      document.getElementById('btn-show-hint').classList.add('hidden');
+      document.getElementById('hint-text-box').classList.remove('hidden');
+    }
+
+    function handleGuess(letter) {
+      if (gameState.status !== 'playing') return;
+      if (!RUSSIAN_LETTER_REGEX.test(letter)) return;
+      if (gameState.guessedLetters.has(letter)) return;
+
+      gameState.guessedLetters.add(letter);
+
+      const isCorrect = gameState.word.includes(letter);
+      gameState.guessHistory.push(isCorrect);
+
+      if (!isCorrect) {
+        gameState.mistakes += 1;
+        // Shake board on wrong guess
+        const board = document.getElementById('game-board-card');
+        board.classList.remove('animate-shake');
+        void board.offsetWidth; // trigger reflow
+        board.classList.add('animate-shake');
+      }
+
+      updateMistakesCounter();
+      renderHangman();
+      renderWord(letter);
+      updateKeyboardKey(letter, isCorrect);
+      checkWinOrLoss();
+    }
+
+    function checkWinOrLoss() {
+      // Check if all Cyrillic letters in the word are guessed
+      const allRevealed = [...gameState.word].every((ch) => {
+        if (!RUSSIAN_LETTER_REGEX.test(ch)) return true; // spaces, hyphens
+        return gameState.guessedLetters.has(ch);
+      });
+
+      if (allRevealed) {
+        gameState.status = 'won';
+        showEndGame(true);
+      } else if (gameState.mistakes >= MAX_MISTAKES) {
+        gameState.status = 'lost';
+        renderWord(null, true); // reveal missing letters
+        showEndGame(false);
+      }
+    }
+
+    function showEndGame(isWin) {
+      const endCard = document.getElementById('end-game-card');
+      const emojiEl = document.getElementById('end-game-emoji');
+      const titleEl = document.getElementById('end-game-title');
+      const descEl = document.getElementById('end-game-desc');
+      const stripEl = document.getElementById('end-game-strip');
+
+      if (isWin) {
+        emojiEl.textContent = '🎉';
+        titleEl.textContent = 'Победа!';
+        titleEl.className = 'text-2xl font-extrabold text-emerald-400';
+        descEl.textContent = `Слово «${gameState.word}» разгадано! Ошибок: ${gameState.mistakes} из ${MAX_MISTAKES}.`;
+      } else {
+        emojiEl.textContent = '💀';
+        titleEl.textContent = 'Не повезло!';
+        titleEl.className = 'text-2xl font-extrabold text-rose-400';
+        descEl.textContent = `Загаданное слово было: «${gameState.word}».`;
+      }
+
+      const strip = gameState.guessHistory.map((ok) => (ok ? '🟩' : '🟥')).join('');
+      stripEl.textContent = strip || '⬜';
+
+      // Disable remaining keys & hide keyboard to focus on result
+      document.getElementById('keyboard-container').classList.add('hidden');
+      endCard.classList.remove('hidden');
+    }
+
+    function shareResult() {
+      const strip = gameState.guessHistory.map((ok) => (ok ? '🟩' : '🟥')).join('');
+      const statusText = gameState.status === 'won'
+        ? `я угадал(а) слово! Ошибок: ${gameState.mistakes}/${MAX_MISTAKES}`
+        : `не удалось угадать слово (${gameState.mistakes}/${MAX_MISTAKES} ошибок)`;
+
+      const fromText = gameState.author ? ` (от ${gameState.author})` : '';
+      const summary = `Виселица${fromText}: ${statusText}\n${strip}`;
+      copyToClipboard(summary, 'Результат скопирован!');
+    }
+
+    // =========================================================================
+    // 7. RENDERING FUNCTIONS
+    // =========================================================================
+    function updateMistakesCounter() {
+      const el = document.getElementById('mistakes-counter');
+      el.textContent = `${gameState.mistakes} / ${MAX_MISTAKES}`;
+      if (gameState.mistakes === 0) {
+        el.className = 'text-emerald-400';
+      } else if (gameState.mistakes <= 3) {
+        el.className = 'text-amber-400';
+      } else {
+        el.className = 'text-rose-400';
+      }
+    }
+
+    function renderHangman() {
+      for (let i = 1; i <= MAX_MISTAKES; i++) {
+        const part = document.getElementById(`hm-part-${i}`);
+        if (i <= gameState.mistakes) {
+          part.classList.add('visible');
+        } else {
+          part.classList.remove('visible');
+        }
+      }
+
+      const deadFace = document.getElementById('hm-dead-face');
+      if (gameState.mistakes >= MAX_MISTAKES) {
+        deadFace.classList.remove('opacity-0');
+        deadFace.classList.add('opacity-100');
+      } else {
+        deadFace.classList.remove('opacity-100');
+        deadFace.classList.add('opacity-0');
+      }
+    }
+
+    function renderWord(justGuessedLetter = null, revealAll = false) {
+      const container = document.getElementById('word-container');
+      container.innerHTML = '';
+
+      // Group by spaces so multi-word phrases wrap cleanly
+      const words = gameState.word.split(' ');
+      words.forEach((wordPart) => {
+        const group = document.createElement('div');
+        group.className = 'flex flex-wrap justify-center gap-1.5 sm:gap-2';
+
+        [...wordPart].forEach((ch) => {
+          if (ch === '-') {
+            const dash = document.createElement('div');
+            dash.className = 'w-4 sm:w-5 h-10 sm:h-12 flex items-center justify-center text-slate-400 font-extrabold text-xl';
+            dash.textContent = '–';
+            group.appendChild(dash);
+            return;
+          }
+
+          const isGuessed = gameState.guessedLetters.has(ch);
+          const tile = document.createElement('div');
+
+          let tileClasses =
+            'w-8 h-10 sm:w-10 sm:h-12 rounded-xl flex items-center justify-center font-extrabold text-lg sm:text-2xl border-b-2 transition-all ';
+
+          if (isGuessed) {
+            tileClasses += 'bg-emerald-500/15 border-emerald-400 text-white';
+            if (ch === justGuessedLetter) {
+              tileClasses += ' animate-tile-pop';
+            }
+            tile.textContent = ch;
+          } else if (revealAll) {
+            tileClasses += 'bg-rose-500/15 border-rose-400 text-rose-300 animate-tile-pop';
+            tile.textContent = ch;
+          } else {
+            tileClasses += 'bg-slate-900/70 border-slate-600 text-transparent';
+            tile.textContent = '_';
+          }
+
+          tile.className = tileClasses;
+          group.appendChild(tile);
+        });
+
+        container.appendChild(group);
+      });
+    }
+
+    function renderKeyboard() {
+      const container = document.getElementById('keyboard-container');
+      container.innerHTML = '';
+
+      KEYBOARD_ROWS.forEach((row) => {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'kb-row';
+
+        row.forEach((letter) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.id = `key-${letter}`;
+          btn.textContent = letter;
+          btn.className =
+            'kb-key bg-slate-800/90 hover:bg-slate-700 text-slate-100 border border-slate-700/80 shadow-sm';
+          btn.onclick = () => handleGuess(letter);
+          rowEl.appendChild(btn);
+        });
+
+        container.appendChild(rowEl);
+      });
+    }
+
+    function updateKeyboardKey(letter, isCorrect) {
+      const btn = document.getElementById(`key-${letter}`);
+      if (!btn) return;
+      btn.disabled = true;
+
+      if (isCorrect) {
+        btn.className =
+          'kb-key bg-emerald-600/90 text-white border border-emerald-400/60 shadow-inner cursor-default';
+      } else {
+        btn.className =
+          'kb-key bg-rose-950/50 text-rose-400/50 border border-rose-900/40 opacity-55 cursor-default';
+      }
+    }
+
+    // =========================================================================
+    // 8. PHYSICAL KEYBOARD & URL HASH INITIALIZATION
+    // =========================================================================
+    window.addEventListener('keydown', (e) => {
+      if (currentScreen !== 'play' || gameState.status !== 'playing') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const key = e.key.toUpperCase();
+      if (RUSSIAN_LETTER_REGEX.test(key)) {
+        handleGuess(key);
+      }
+    });
+
+    function checkUrlHash() {
+      const hash = window.location.hash;
+      if (hash && hash.startsWith('#play=')) {
+        const encoded = hash.slice(6);
+        try {
+          const payload = decodePayload(encoded);
+          startGame(payload);
+        } catch (err) {
+          showToast('Ссылка повреждена или устарела');
+          showScreen('menu');
+        }
+      }
+    }
+
+    window.addEventListener('hashchange', checkUrlHash);
+    window.addEventListener('DOMContentLoaded', checkUrlHash);
+  </script>
+</body>
+</html>
